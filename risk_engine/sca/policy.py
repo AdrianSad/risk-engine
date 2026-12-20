@@ -1,4 +1,4 @@
-"""Strong Customer Authentication (3-D Secure) exemptions."""
+"""Exemptions from Strong Customer Authentication (3-D Secure)."""
 
 from __future__ import annotations
 
@@ -16,16 +16,22 @@ def is_eea(country: str) -> bool:
 
 
 class ScaPolicy:
-    """Low-value exemption for cards issued in the EEA.
+    """Low-value exemption from 3-D Secure for cards issued in the EEA.
 
-    A payment may skip 3-D Secure when its EUR amount is below the low-value limit, the card has had fewer
-    than the maximum number of exempted payments in a row, and the exempted total since the card's last
-    authentication, this payment included, stays within the cumulative limit.
+    The exemption applies only when all of these hold:
+
+    - the amount in EUR is below the low-value limit;
+    - the card has had fewer than the maximum number of exempted payments in a row;
+    - the total exempted since the card's last authentication, including this
+      payment, stays within the cumulative limit.
     """
 
-    def __init__(self, limit_minor: int = settings.LOW_VALUE_LIMIT_MINOR,
-                 max_consecutive: int = settings.LOW_VALUE_MAX_CONSECUTIVE,
-                 cumulative_limit_minor: int = settings.LOW_VALUE_CUMULATIVE_LIMIT_MINOR) -> None:
+    def __init__(
+        self,
+        limit_minor: int = settings.LOW_VALUE_LIMIT_MINOR,
+        max_consecutive: int = settings.LOW_VALUE_MAX_CONSECUTIVE,
+        cumulative_limit_minor: int = settings.LOW_VALUE_CUMULATIVE_LIMIT_MINOR,
+    ) -> None:
         self.limit_minor = limit_minor
         self.max_consecutive = max_consecutive
         self.cumulative_limit_minor = cumulative_limit_minor
@@ -35,4 +41,7 @@ class ScaPolicy:
             return False
         if history.consecutive_exemptions >= self.max_consecutive:
             return False
-        return history.exempted_since_sca_minor + payment.eur_minor <= self.cumulative_limit_minor
+        return (
+            history.exempted_since_sca_minor + payment.eur_minor
+            <= self.cumulative_limit_minor
+        )

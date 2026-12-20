@@ -1,4 +1,7 @@
-"""Decision log: every risk decision, kept for disputes, regulator questions and model monitoring."""
+"""Decision log: a record of every risk decision.
+
+We keep it for chargeback disputes, questions from regulators and model monitoring.
+"""
 
 from sqlalchemy.orm import Session
 
@@ -7,11 +10,16 @@ from risk_engine.schemas import AssessmentRequest
 from risk_engine.scoring.scorer import ScoreResult
 
 
-def write(session: Session, payment: AssessmentRequest, result: ScoreResult, outcome: Outcome,
-          exemption: str | None) -> DecisionRecord:
-    """Append one decision. Of the card, only the token, BIN and last four digits are kept."""
+def write(
+    session: Session,
+    payment: AssessmentRequest,
+    result: ScoreResult,
+    outcome: Outcome,
+    exemption: str | None,
+) -> DecisionRecord:
+    """Append one decision. Stores only the card token, BIN and last four digits."""
     record = DecisionRecord(
-        id=new_id('dec'),
+        id=new_id("dec"),
         payment_id=payment.payment_id,
         merchant_id=payment.merchant_id,
         amount_minor=payment.amount_minor,
