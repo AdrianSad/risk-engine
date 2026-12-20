@@ -45,6 +45,7 @@ class RiskScorer:
             rules.amount(payment, self._thresholds),
             rules.bin_country_mismatch(payment),
             rules.device(payment, history, self._thresholds),
+            rules.merchant_category(payment),
         ]
         fired = [signal for signal in signals if signal is not None]
         result = ScoreResult(score=min(settings.MAX_SCORE, sum(signal.points for signal in fired)),

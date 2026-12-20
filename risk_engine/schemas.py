@@ -51,6 +51,7 @@ class AssessmentRequest(BaseModel):
 
     payment_id: str = Field(min_length=1, max_length=64)
     merchant_id: str = Field(min_length=1, max_length=64)
+    merchant_category_code: str | None = Field(default=None, pattern=r"^\d{4}$")
     amount_minor: PositiveInt
     currency: Currency
     eur_minor: PositiveInt = Field(description="EUR minor units at the gateway's daily reference rate")
