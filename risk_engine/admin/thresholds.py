@@ -10,7 +10,7 @@ from risk_engine import audit, settings
 from risk_engine.auth import Principal, current_principal, requires_role
 from risk_engine.db import get_session
 from risk_engine.models import RiskThreshold, ThresholdRecommendation, utcnow
-from risk_engine.schemas import RecommendationView, ThresholdUpdate, ThresholdView
+from risk_engine.schemas import BulkThresholdUpdate, RecommendationView, ThresholdUpdate, ThresholdView
 
 router = APIRouter(tags=["admin"])
 
@@ -40,6 +40,29 @@ def list_recommendations(session: DbSession) -> list[ThresholdRecommendation]:
     """Recommendations from the nightly recalibration, newest first."""
     query = select(ThresholdRecommendation).order_by(ThresholdRecommendation.computed_at.desc()).limit(50)
     return list(session.scalars(query))
+
+
+@router.put("/admin/thresholds/bulk", response_model=list[ThresholdView])
+def update_thresholds_bulk(
+    body: BulkThresholdUpdate, principal: CurrentPrincipal, session: DbSession
+) -> list[ThresholdView]:
+    unknown = sorted(body.values.keys() - settings.DEFAULT_THRESHOLDS.keys())
+    if unknown:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"unknown thresholds {unknown}")
+
+    rows = []
+    for name, value in body.values.items():
+        row = session.get(RiskThreshold, name)
+        if row is None:
+            row = RiskThreshold(name=name)
+            session.add(row)
+        row.value = value
+        row.updated_by = principal.user
+        row.updated_at = utcnow()
+        rows.append(row)
+
+    session.commit()
+    return [ThresholdView.model_validate(row) for row in rows]
 
 
 @router.put("/admin/thresholds/{name}", response_model=ThresholdView)

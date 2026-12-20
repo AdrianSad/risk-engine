@@ -74,6 +74,10 @@ class ThresholdUpdate(BaseModel):
     value: PositiveInt
 
 
+class BulkThresholdUpdate(BaseModel):
+    values: dict[str, PositiveInt] = Field(min_length=1)
+
+
 class ThresholdView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
