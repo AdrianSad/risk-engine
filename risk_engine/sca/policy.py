@@ -18,8 +18,8 @@ def is_eea(country: str) -> bool:
 class ScaPolicy:
     """Low-value exemption for cards issued in the EEA.
 
-    A payment may skip 3-D Secure when its EUR amount is below the low-value limit, the card has had fewer
-    than the maximum number of exempted payments in a row, and the exempted total since the card's last
+    A payment may skip 3-D Secure when its EUR amount is below the low-value limit, the card has had at most
+    the maximum number of exempted payments in a row before it, and the exempted total since the card's last
     authentication, this payment included, stays within the cumulative limit.
     """
 
@@ -33,6 +33,6 @@ class ScaPolicy:
     def exempt(self, payment: AssessmentRequest, history: CardHistory) -> bool:
         if payment.eur_minor >= self.limit_minor:
             return False
-        if history.consecutive_exemptions >= self.max_consecutive:
+        if history.consecutive_exemptions > self.max_consecutive:
             return False
         return history.exempted_since_sca_minor + payment.eur_minor <= self.cumulative_limit_minor

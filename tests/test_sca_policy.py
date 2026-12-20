@@ -18,12 +18,12 @@ def test_amount_must_be_below_30_eur(eur_minor, exempt):
     assert policy.exempt(small_payment(eur_minor), CardHistory()) is exempt
 
 
-def test_fifth_exemption_in_a_row_is_allowed():
-    assert policy.exempt(small_payment(), CardHistory(consecutive_exemptions=4))
+def test_sixth_exemption_in_a_row_is_allowed():
+    assert policy.exempt(small_payment(), CardHistory(consecutive_exemptions=5))
 
 
-def test_sixth_exemption_in_a_row_needs_sca():
-    assert not policy.exempt(small_payment(), CardHistory(consecutive_exemptions=5))
+def test_seventh_exemption_in_a_row_needs_sca():
+    assert not policy.exempt(small_payment(), CardHistory(consecutive_exemptions=6))
 
 
 def test_cumulative_exempted_amount_may_reach_100_eur():
