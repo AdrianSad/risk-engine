@@ -34,20 +34,25 @@ class RiskScorer:
         self._thresholds = thresholds
 
     def score(self, payment: AssessmentRequest, history: CardHistory) -> ScoreResult:
-        def log_line(result: ScoreResult) -> str:
-            """Summary line for the scoring log."""
-            reasons = ','.join(result.reasons) or '-'
-            return (f'payment={payment.payment_id} merchant={payment.merchant_id} card={payment.card.masked} '
-                    f'score={result.score} reasons={reasons}')
+        def log_scored(result: ScoreResult) -> None:
+            """Log the score together with the input it was computed from."""
+            logger.info('scored payment=%s score=%s reasons=%s input=%s', payment.payment_id, result.score,
+                        ','.join(result.reasons) or '-', payment.model_dump(mode='json'))
 
+        fired = self._fired_signals(payment, history)
+        result = ScoreResult(score=self._total(fired), reasons=tuple(signal.reason for signal in fired))
+        log_scored(result)
+        return result
+
+    def _fired_signals(self, payment: AssessmentRequest, history: CardHistory) -> list[rules.Signal]:
         signals = [
             rules.velocity(history, self._thresholds),
             rules.amount(payment, self._thresholds),
             rules.bin_country_mismatch(payment),
             rules.device(payment, history, self._thresholds),
         ]
-        fired = [signal for signal in signals if signal is not None]
-        result = ScoreResult(score=min(settings.MAX_SCORE, sum(signal.points for signal in fired)),
-                             reasons=tuple(signal.reason for signal in fired))
-        logger.info('scored %s', log_line(result))
-        return result
+        return [signal for signal in signals if signal is not None]
+
+    @staticmethod
+    def _total(fired: list[rules.Signal]) -> int:
+        return min(settings.MAX_SCORE, sum(signal.points for signal in fired))
