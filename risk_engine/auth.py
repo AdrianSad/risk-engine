@@ -20,6 +20,7 @@ class Principal:
     roles: frozenset[str]
 
 
+@functools.lru_cache(maxsize=256)
 def parse_roles(header: str) -> frozenset[str]:
     return frozenset(role.strip() for role in header.split(",") if role.strip())
 
