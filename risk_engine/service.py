@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from risk_engine import events, settings
 from risk_engine.card_history import load_card_history
 from risk_engine.decisions import log as decision_log
-from risk_engine.models import CardScaState, Outcome, utcnow
+from risk_engine.models import CardScaState, Outcome, new_id, utcnow
 from risk_engine.sca.policy import ScaPolicy, is_eea
 from risk_engine.schemas import AssessmentRequest, AssessmentResponse
-from risk_engine.scoring.scorer import RiskScorer, ScoreResult
+from risk_engine.scoring.scorer import RiskScorer
 from risk_engine.scoring.thresholds import load_thresholds
 
 logger = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ def assess(request: AssessmentRequest, session: Session) -> AssessmentResponse:
         result = _run_with_timeout(lambda: scorer.score(request, history), settings.SCORING_TIMEOUT_SECONDS)
     except ScoringTimeout:
         logger.warning("scoring timed out for payment %s, falling back to 3-D Secure", request.payment_id)
-        result = ScoreResult(score=settings.CHALLENGE_SCORE, reasons=("scoring_timeout",))
+        return _fallback_response(request)
 
     outcome, exemption = _outcome_for(result.score), None
     if outcome is Outcome.APPROVE and is_eea(request.card.issuer_country):
@@ -74,6 +74,20 @@ def assess(request: AssessmentRequest, session: Session) -> AssessmentResponse:
         exemption=exemption,
         reasons=list(result.reasons),
         model_version=result.model_version,
+    )
+
+
+def _fallback_response(request: AssessmentRequest) -> AssessmentResponse:
+    """3-D Secure for a payment we could not score in time."""
+    return AssessmentResponse(
+        assessment_id=new_id("dec"),
+        payment_id=request.payment_id,
+        outcome=Outcome.REQUIRE_SCA,
+        score=settings.CHALLENGE_SCORE,
+        sca_required=True,
+        exemption=None,
+        reasons=["scoring_timeout"],
+        model_version=settings.MODEL_VERSION,
     )
 
 
