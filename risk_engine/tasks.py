@@ -1,5 +1,6 @@
 """Background jobs (Celery): nightly threshold recalibration and the event outbox relay."""
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timedelta
@@ -8,10 +9,12 @@ import redis
 from celery import Celery
 from celery.schedules import crontab
 from sqlalchemy import Select, func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from risk_engine import events, settings
-from risk_engine.db import SessionLocal
+from risk_engine.db import AsyncSessionLocal, SessionLocal
 from risk_engine.models import DecisionRecord, Outcome, ThresholdRecommendation, utcnow
 from risk_engine.scoring.thresholds import load_thresholds
 
@@ -38,22 +41,7 @@ def recalibrate_thresholds() -> dict[str, int]:
     The result is stored as recommendations for the risk team to review in the console. This job does not
     change the thresholds that scoring uses.
     """
-    since = utcnow() - timedelta(days=settings.RECALIBRATION_WINDOW_DAYS)
-    with SessionLocal() as session:
-        current = load_thresholds(session)
-        amount_p95, sample_size = session.execute(_amount_p95(since)).one()
-        if sample_size < settings.RECALIBRATION_MIN_SAMPLE:
-            logger.info("recalibration skipped: only %d decisions since %s", sample_size, since.date())
-            return {}
-        velocity_p99 = session.execute(_hourly_attempts_p99(since)).scalar_one()
-        recommended = {
-            "high_amount_eur_minor": round(amount_p95),
-            "velocity_per_hour": max(1, round(velocity_p99)),
-        }
-        _store_recommendations(session, current, recommended, sample_size)
-        session.commit()
-    logger.info("recalibration recommends %s (from %d decisions)", recommended, sample_size)
-    return recommended
+    return asyncio.run(_recalibrate_thresholds())
 
 
 @celery_app.task
@@ -68,6 +56,31 @@ def relay_events() -> int:
             event.published_at = utcnow()
         session.commit()
     return len(batch)
+
+
+@retry(
+    retry=retry_if_exception_type(OperationalError),
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=5, max=60),
+    reraise=True,
+)
+async def _recalibrate_thresholds() -> dict[str, int]:
+    since = utcnow() - timedelta(days=settings.RECALIBRATION_WINDOW_DAYS)
+    async with AsyncSessionLocal() as session:
+        current = await session.run_sync(load_thresholds)
+        amount_p95, sample_size = (await session.execute(_amount_p95(since))).one()
+        if sample_size < settings.RECALIBRATION_MIN_SAMPLE:
+            logger.info("recalibration skipped: only %d decisions since %s", sample_size, since.date())
+            return {}
+        velocity_p99 = (await session.execute(_hourly_attempts_p99(since))).scalar_one()
+        recommended = {
+            "high_amount_eur_minor": round(amount_p95),
+            "velocity_per_hour": max(1, round(velocity_p99)),
+        }
+        await session.run_sync(_store_recommendations, current, recommended, sample_size)
+        await session.commit()
+    logger.info("recalibration recommends %s (from %d decisions)", recommended, sample_size)
+    return recommended
 
 
 def _amount_p95(since: datetime) -> Select[tuple[float | None, int]]:
