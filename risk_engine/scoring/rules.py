@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from risk_engine.card_history import CardHistory
     from risk_engine.schemas import AssessmentRequest
 
+# Gambling, quasi-cash (incl. crypto), money transfer, securities brokers and inbound telemarketing.
+HIGH_RISK_MCC = frozenset({'4829', '5967', '6051', '6211', '7995'})
+
 
 @dataclass(frozen=True)
 class Signal:
@@ -58,4 +61,11 @@ def device(payment: AssessmentRequest, history: CardHistory, thresholds: Mapping
     new_device_age = timedelta(days=thresholds['new_device_days'])
     if first_seen is None or datetime.now(timezone.utc) - first_seen < new_device_age:
         return Signal('device_new', 15)
+    return None
+
+
+def merchant_category(payment: AssessmentRequest) -> Signal | None:
+    """Merchant category with a high fraud and chargeback rate."""
+    if payment.merchant_category_code in HIGH_RISK_MCC:
+        return Signal('merchant_category_high_risk', 15)
     return None

@@ -38,6 +38,12 @@ def test_new_and_missing_devices():
     assert score(payment(device=None)).reasons == ("device_missing",)
 
 
+def test_high_risk_merchant_category():
+    assert score(payment(merchant_category_code="7995")).reasons == ("merchant_category_high_risk",)
+    assert score(payment(merchant_category_code="5411")).reasons == ()
+    assert score(payment(merchant_category_code=None)).reasons == ()
+
+
 def test_score_is_capped_at_100():
     request = payment(amount_minor=900_000, eur_minor=900_000, device=None, customer={"ip_country": "BR"})
 
